@@ -1,5 +1,7 @@
+# %%
 import polars as pl
 import altair as alt
+from src.data_processing import get_processed_data
 
 """
 UN Case Study: Relationship Between Resolutions and Conflicts
@@ -16,17 +18,17 @@ Findings and Conclusions:
    routine or incremental resolutions are passed during high-conflict periods.
 """
 
-# Load data
-resolutions = pl.read_excel("data/raw/UN_Case_Study_-_Data_(1).xlsx", sheet_name="Resolutions Data")
-conflicts = pl.read_excel("data/raw/UN_Case_Study_-_Data_(1).xlsx", sheet_name="Conflicts Data")
+# %%
+# Load and clean data using shared logic
+resolutions, conflicts, _ = get_processed_data()
 
-# 1. Data Cleaning
+# %%
+# 1. Additional task-specific cleaning
 resolutions = resolutions.with_columns([
-    pl.col("IMPORTAN").replace(".", None).cast(pl.Int64),
-    pl.col("DATE").dt.year().alias("year"),
     (pl.col("YES") / (pl.col("YES") + pl.col("NO") + pl.col("ABSTAIN"))).alias("yes_pct")
 ])
 
+# %%
 # 2. Expand Conflicts to Yearly Data
 # Maps a conflict starting in 1950 and ending in 1953 to 4 separate rows (1950, 1951, 1952, 1953)
 conf_yearly = (
@@ -45,6 +47,7 @@ conf_yearly = (
     ])
 )
 
+# %%
 # 3. Aggregate Resolutions Yearly
 res_yearly = resolutions.group_by("year").agg([
     pl.col("RCID").count().alias("resolution_count"),
@@ -52,6 +55,7 @@ res_yearly = resolutions.group_by("year").agg([
     pl.col("IMPORTAN").mean().alias("avg_importance")
 ])
 
+# %%
 # 4. Combine and Analyze Correlations
 combined = res_yearly.join(conf_yearly, on="year", how="inner").sort("year")
 
@@ -64,11 +68,13 @@ correlations = combined.select([
 ])
 print(correlations)
 
+# %%
 # Correlation for Importance since 1983 (when data starts)
 imp_period = combined.filter(pl.col("year") >= 1983)
 print("\n--- Importance Correlation (Post-1983) ---")
 print(imp_period.select(pl.corr("n_conflicts", "avg_importance").alias("Conflicts vs Avg Importance")))
 
+# %%
 # 5. Visualizing the Trends (Optional for export)
 # To save as a chart if needed:
 # chart = alt.Chart(combined).mark_line().encode(x="year", y="resolution_count")
