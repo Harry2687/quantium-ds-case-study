@@ -1,0 +1,12 @@
+description = "Draft and apply a git commit for the current changes."
+prompt = """
+Please help me commit the current changes in this repository.
+If a message was provided as an argument, use it as a base: {{args}}
+
+Always start by gathering information:
+- Run `git status` to see tracked and untracked changes.
+- Run `git diff HEAD` to review all changes to tracked files.
+- Run `git log -n 3` to match the style of recent commit messages.
+
+Propose a draft commit message and, after I confirm, execute the commit.
+"""
