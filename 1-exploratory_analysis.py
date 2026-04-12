@@ -109,3 +109,10 @@ resolutions_with_member_count = (
 )
 
 # %%
+"""
+Why is total votes different to number of members?
+"""
+
+mismatching_votes_and_members = resolutions_with_member_count.with_columns(
+    (pl.col("ABSTAIN") + pl.col("YES") + pl.col("NO")).alias("total_votes")
+).filter(pl.col("n_members") != pl.col("total_votes"))
