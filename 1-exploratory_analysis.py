@@ -1,6 +1,7 @@
 # %%
 import polars as pl
-from src.data_processing import get_processed_data, get_members_timeline
+
+from src.data_processing import get_members_timeline, get_processed_data
 
 pl.Config.set_tbl_cols(-1)
 pl.Config.set_tbl_rows(-1)
@@ -36,8 +37,7 @@ Join conflicts to resolutions
 """
 
 resolutions_with_conflicts_map = (
-    resolutions
-    .join_where(
+    resolutions.join_where(
         conflicts, pl.col("year") <= pl.col("End"), pl.col("year") >= pl.col("Start")
     )
     .group_by("SESSION", "RCID")
