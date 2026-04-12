@@ -8,5 +8,5 @@ Always start by gathering information:
 - Run `git diff HEAD` to review all changes to tracked files.
 - Run `git log -n 3` to match the style of recent commit messages.
 
-Propose a draft commit message and, after I confirm, execute the commit.
+Propose a draft commit message and execute the commit.
 """
