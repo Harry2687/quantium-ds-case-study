@@ -10,11 +10,14 @@ UN Case Study: Relationship Between Resolutions and Conflicts
 Findings and Conclusions:
 1. Volume Correlation (0.55): There is a strong positive relationship between the 
    number of active conflicts and the volume of UN resolutions passed per year.
-2. Voting Consensus (0.69): Surprisingly, the UN shows higher voting agreement 
-   (percentage of "YES" votes) during periods with more active conflicts.
-3. Conflict Intensity (0.42): The total casualties of active conflicts also correlate 
+2. Voting Consensus (0.70): The UN shows higher voting agreement (percentage of 
+   "YES" votes) during periods with more active conflicts. Note: calculation 
+   now correctly excludes abstentions per UN rules.
+3. Pass Rate Correlation (0.61): There is a strong positive correlation between 
+   the number of conflicts and the percentage of resolutions that successfully pass.
+4. Conflict Intensity (0.42): The total casualties of active conflicts also correlate 
    positively with resolution volume.
-4. Importance Inverse Correlation (-0.47): Since 1983, as the number of conflicts 
+5. Importance Inverse Correlation (-0.47): Since 1983, as the number of conflicts 
    increases, the average "importance" of resolutions decreases, suggesting more 
    routine or incremental resolutions are passed during high-conflict periods.
 """
@@ -27,9 +30,8 @@ resolutions, conflicts, _ = get_processed_data()
 # 1. Additional task-specific cleaning
 resolutions = resolutions.with_columns(
     [
-        (pl.col("YES") / (pl.col("YES") + pl.col("NO") + pl.col("ABSTAIN"))).alias(
-            "yes_pct"
-        )
+        # Calculate voting agreement excluding abstentions per UN rules
+        (pl.col("YES") / (pl.col("YES") + pl.col("NO"))).alias("yes_pct")
     ]
 )
 
@@ -65,6 +67,7 @@ res_yearly = (
             pl.col("RCID").len().alias("resolution_count"),
             pl.col("yes_pct").mean().alias("avg_yes_pct"),
             pl.col("IMPORTAN").mean().alias("avg_importance"),
+            pl.col("passed").mean().alias("avg_pass_rate"),
         ]
     )
     .sort("year")
@@ -79,6 +82,7 @@ correlations = combined.select(
     [
         pl.corr("n_conflicts", "resolution_count").alias("Conflicts vs Res Count"),
         pl.corr("n_conflicts", "avg_yes_pct").alias("Conflicts vs Voting Agreement"),
+        pl.corr("n_conflicts", "avg_pass_rate").alias("Conflicts vs Pass Rate"),
         pl.corr("total_casualties", "resolution_count").alias(
             "Casualties vs Res Count"
         ),
@@ -88,6 +92,7 @@ correlations = combined.select(
     ]
 )
 print(correlations)
+
 
 # %%
 # Correlation for Importance since 1983 (when data starts)
@@ -153,7 +158,27 @@ regression_volume = scatter_volume.transform_regression(
 ).mark_line(color="red")
 scatter_chart = scatter_volume + regression_volume
 
-# C. Post-1983 Analysis: Conflict Volume vs Resolution Importance
+# C. Correlation Scatter Plot: Conflicts vs Pass Rate
+scatter_pass = (
+    alt.Chart(combined)
+    .mark_circle(size=60)
+    .encode(
+        x=alt.X("n_conflicts:Q", title="Active Conflicts"),
+        y=alt.Y("avg_pass_rate:Q", title="Avg Pass Rate"),
+        tooltip=["year", "n_conflicts", "avg_pass_rate"],
+        color=alt.Color("year:Q", scale=alt.Scale(scheme="magma")),
+    )
+    .properties(
+        title="Correlation: Pass Rate vs Conflict Volume", width=400, height=300
+    )
+)
+
+regression_pass = scatter_pass.transform_regression(
+    "n_conflicts", "avg_pass_rate"
+).mark_line(color="blue")
+pass_chart = scatter_pass + regression_pass
+
+# D. Post-1983 Analysis: Conflict Volume vs Resolution Importance
 # Specifically visualizing the inverse relationship (-0.47 correlation)
 imp_base = (
     alt.Chart(imp_period)
@@ -178,7 +203,9 @@ imp_chart = imp_points + imp_regression
 
 # Combine charts for display
 final_report = alt.vconcat(
-    volume_chart, alt.hconcat(scatter_chart, imp_chart)
+    volume_chart, 
+    alt.hconcat(scatter_chart, pass_chart),
+    imp_chart
 ).resolve_scale(color="independent")
 
 final_report.display() if hasattr(final_report, "display") else final_report
