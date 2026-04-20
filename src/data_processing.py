@@ -1,6 +1,6 @@
 import polars as pl
 
-DEFAULT_DATA_PATH = "data/raw/UN_Case_Study_-_Data_(1).xlsx"
+DEFAULT_DATA_PATH = "data/UN_Case_Study_-_Data_(1).xlsx"
 
 
 def load_raw_data(file_path: str = DEFAULT_DATA_PATH):
