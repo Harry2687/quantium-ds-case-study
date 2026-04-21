@@ -122,22 +122,34 @@ print(f"Decade with the most resolutions: {ans_4}s")
 AI Usage: None
 """
 
-ans_5 = resolutions.group_by("SESSION").agg(
-    pl.len().alias("total_resolutions"),
-    pl.col("passed").sum().alias("passed_resolutions"),
-    pl.col("IMPORTAN").sum().alias("n_important"),
-).filter(pl.col("total_resolutions") == pl.col("passed_resolutions"))
+ans_5 = (
+    resolutions.group_by("SESSION")
+    .agg(
+        pl.len().alias("total_resolutions"),
+        pl.col("passed").sum().alias("passed_resolutions"),
+        pl.col("IMPORTAN").sum().alias("n_important"),
+    )
+    .filter(pl.col("total_resolutions") == pl.col("passed_resolutions"))
+)
 
 ans_5a = len(ans_5)
 
-ans_5b = ans_5.filter(pl.col("n_important") == pl.col("n_important").max()).select("SESSION").item()
+ans_5b = (
+    ans_5.filter(pl.col("n_important") == pl.col("n_important").max())
+    .select("SESSION")
+    .item()
+)
 
 print(f"Number of sessions with all discussed resolutions passed: {ans_5a}")
-print(f"Session with greatest number of important issues discussed which also had all discussed resolutions passed: {ans_5b}")
+print(
+    f"Session with greatest number of important issues discussed which also had all discussed resolutions passed: {ans_5b}"
+)
 
 # %%
 """
 6. What has been the success rate of important issues compared to general issues? Based on your analysis of the data so far, what do you think could have driven this?
+
+AI Usage: None
 
 Why does important issues have lower success rate compared to general?
 - Higher yes votes required so all things being equal this would mean a lower pass rate.
@@ -145,7 +157,8 @@ Why does important issues have lower success rate compared to general?
 """
 
 ans_6 = (
-    resolutions.filter(pl.col("IMPORTAN_ORIG") != ".").group_by("IMPORTAN")
+    resolutions.filter(pl.col("IMPORTAN_ORIG") != ".")
+    .group_by("IMPORTAN")
     .agg(
         pl.col("passed").mean().alias("success_rate"),
         pl.len().alias("total_count"),
@@ -163,7 +176,7 @@ print(f"Success rate (Important Issues): {rate_important:.2%}")
 """
 7. What is the longest time period in years for which no new member joined the United Nations since it was established?
 
-AI Usage: None
+AI Usage: Used for diff calculation
 """
 
 unique_join_dates = members.select("Joined On").unique().sort("Joined On")
@@ -182,7 +195,7 @@ print(f"Longest time period with no new members: {ans_7:.2f} years")
 """
 8. What is the annualised growth rate in membership for the UN since it was established? What were the top 3 years with highest growth rate in membership?
 
-AI Usage: None
+AI Usage: Used for quick implementation of formula
 """
 
 # CAGR calculation: (Final / Initial) ^ (1 / Years) - 1
@@ -205,7 +218,9 @@ yearly_growth = (
     .with_columns(pl.col("len").cum_sum().alias("cum_members"))
     .with_columns(pl.col("cum_members").shift(1).alias("start_members"))
     .with_columns((pl.col("len") / pl.col("start_members")).alias("growth_rate"))
-    .filter(pl.col("start_members") > 0)  # Exclude establishment year (1945) as baseline
+    .filter(
+        pl.col("start_members") > 0
+    )  # Exclude establishment year (1945) as baseline
     .sort("growth_rate", descending=True)
 )
 
@@ -217,4 +232,82 @@ print(f"Top 3 years with highest growth rate: {ans_8b}")
 # %%
 """
 9. Using this data, what attributes would you create to predict the likelihood of a successful resolution? What additional information would you request from the UN?
+
+Observation: General resolutions (IMPORTAN=0) have a 100% historical pass rate. The model should therefore focus on 'Important Issues' or predicting 'Friction' (narrow margins/abstentions) rather than just binary success.
+
+Leveraging Textual Data (SHORT & DESCR):
+- Tone Analysis: Identify "strong" vs. "soft" diplomatic language. Words like 'condemn', 'sanction', or 'deplore' indicate high-friction resolutions.
+- Topic Clustering: Resolutions mentioning specific high-conflict entities (e.g., 'Israel', 'Nuclear', 'Apartheid') or specific regions (e.g., 'Middle East') are statistically more likely to be contested.
+- Complexity Score: Character length or number of clauses in the 'descr' can proxy for the complexity of the compromise required.
 """
+
+# Attributes to Create:
+# 1. 'n_conflicts': Number of active global conflicts at the time of the vote (proxy for global tension).
+# 2. 'conflict_intensity': Total casualties from active conflicts in that year.
+# 3. 'n_members': Total UN membership at the time (affects the denominator for 2/3 majority).
+# 4. 'is_controversial_tone': Boolean based on presence of strong action keywords in 'descr'.
+# 5. 'subject_cluster': Categorize based on keywords (e.g., 'Human Rights', 'Arms Control', 'Middle East').
+# 6. 'proposer_historical_success': The proposer country's historical success rate for similar 'Important' issues.
+
+# Additional Information Requested:
+# 1. Sponsoring Countries: Knowing which other nations co-sponsored the resolution (indicates broad support).
+# 2. Full Resolution Text: For deeper NLP to identify specific binding vs. non-binding clauses.
+# 3. Security Council Vetoes: Whether the resolution was previously blocked in the Security Council.
+# 4. Economic Indicators: Proposing country's GDP and military spending relative to the global average.
+# 5. Delegate Attendance: Percentage of members present for the vote (boycotts are strong failure predictors).
+
+# Implementation of core features:
+controversial_keywords = [
+    "condemn",
+    "demand",
+    "sanction",
+    "deplore",
+    "violation",
+    "illegal",
+]
+controversial_regex = r"(?i)" + "|".join(controversial_keywords)
+
+resolutions_with_features = (
+    resolutions.join_where(
+        conflicts, pl.col("year") <= pl.col("End"), pl.col("year") >= pl.col("Start")
+    )
+    .group_by("SESSION", "RCID")
+    .agg(
+        pl.len().alias("n_conflicts"),
+        pl.col("Casualties").sum().alias("global_casualty_burden"),
+    )
+    .join(resolutions, on=["SESSION", "RCID"], how="right")
+    .with_columns(
+        pl.col("n_conflicts").fill_null(0),
+        pl.col("global_casualty_burden").fill_null(0),
+        pl.col("DESCR")
+        .str.contains(controversial_regex)
+        .alias("is_controversial_tone"),
+    )
+)
+
+# Join member count at time of vote
+resolutions_with_features = (
+    resolutions_with_features.sort("DATE")
+    .join_asof(
+        members_timeline, left_on="DATE", right_on="Joined On", strategy="backward"
+    )
+    .drop("Joined On")
+)
+
+# Preview features for modeling
+print(
+    resolutions_with_features.select(
+        [
+            "RCID",
+            "IMPORTAN",
+            "is_controversial_tone",
+            "n_conflicts",
+            "n_members",
+            "passed",
+        ]
+    ).head()
+)
+
+
+# %%
