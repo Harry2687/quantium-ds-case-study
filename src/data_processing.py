@@ -15,6 +15,8 @@ def clean_resolutions(df: pl.DataFrame) -> pl.DataFrame:
     """Standard cleaning for Resolutions data."""
     return (
         df.with_columns(
+            pl.col("IMPORTAN").alias("IMPORTAN_ORIG")
+        ).with_columns(
             [
                 # Convert "." in IMPORTAN to null, then cast and fill nulls
                 pl.col("IMPORTAN").replace(".", None).cast(pl.Int64).fill_null(0),
