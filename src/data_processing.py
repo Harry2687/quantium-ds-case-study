@@ -16,10 +16,18 @@ def clean_resolutions(df: pl.DataFrame) -> pl.DataFrame:
     return (
         df.with_columns(
             [
-                # Convert "." in IMPORTAN to null and cast to Int64
-                pl.col("IMPORTAN").replace(".", None).cast(pl.Int64),
+                # Convert "." in IMPORTAN to null, then cast and fill nulls
+                pl.col("IMPORTAN").replace(".", None).cast(pl.Int64).fill_null(0),
+                # Ensure AMEND and PARA are integers and handle nulls
+                pl.col("AMEND").cast(pl.Int64).fill_null(0),
+                pl.col("PARA").cast(pl.Int64).fill_null(0),
                 # Add year for easier filtering/joining
                 pl.col("DATE").dt.year().alias("year"),
+                # Calculate total votes cast
+                (pl.col("YES") + pl.col("NO") + pl.col("ABSTAIN")).alias("total_votes"),
+                # Clean text columns
+                pl.col("SHORT").str.strip_chars(),
+                pl.col("DESCR").str.strip_chars(),
             ]
         )
         .with_columns(
@@ -37,10 +45,14 @@ def clean_resolutions(df: pl.DataFrame) -> pl.DataFrame:
 def clean_conflicts(df: pl.DataFrame) -> pl.DataFrame:
     """Standard cleaning for Conflicts data."""
     return df.with_columns(
-        pl.col("Conflict")
-        .str.strip_chars()
-        .str.replace_all(r"(?i)\b(govt?|gvt)\.?\b", "Government")
-        .str.to_titlecase()
+        [
+            # Clean name but avoid titlecasing to preserve acronyms (e.g., USSR, USA, UK)
+            pl.col("Conflict")
+            .str.strip_chars()
+            .str.replace_all(r"(?i)\b(govt?|gvt)\.?\b", "Government"),
+            # Add duration column
+            (pl.col("End") - pl.col("Start")).alias("duration_years"),
+        ]
     )
 
 
