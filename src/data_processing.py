@@ -51,7 +51,7 @@ def clean_conflicts(df: pl.DataFrame) -> pl.DataFrame:
             .str.strip_chars()
             .str.replace_all(r"(?i)\b(govt?|gvt)\.?\b", "Government"),
             # Add duration column
-            (pl.col("End") - pl.col("Start")).alias("duration_years"),
+            (pl.col("End") - pl.col("Start") + 1).alias("duration_years"),
         ]
     )
 

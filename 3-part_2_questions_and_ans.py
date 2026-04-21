@@ -2,6 +2,7 @@
 """
 Imports
 """
+
 import polars as pl
 from src.data_processing import get_members_timeline, get_processed_data
 
@@ -18,10 +19,33 @@ members_timeline = get_members_timeline(members)
 1. Which conflict resulted in the greatest number of casualties in the history of the UN?
 """
 
+ans_1 = (
+    conflicts.filter(pl.col("Start") >= 1946)
+    .sort(pl.col("Casualties"), descending=True)
+    .head(1)
+    .select("Conflict")
+    .item()
+)
+
+ans_1
+
 # %%
 """
 2. List the conflicts that are sitting in the top 5% by yearly casualties in the history of the UN.
 """
+
+ans_2 = (
+    conflicts.filter(pl.col("Start") >= 1946)
+    .with_columns(
+        (pl.col("Casualties") / pl.col("duration_years")).alias("yearly_casualties")
+    )
+    .filter(pl.col("yearly_casualties") >= pl.col("yearly_casualties").quantile(0.95))
+    .sort("yearly_casualties", descending=True)
+    .get_column("Conflict")
+    .to_list()
+)
+
+ans_2
 
 # %%
 """
